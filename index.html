@@ -45,7 +45,7 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
 </head>
 <body>
 <header>
-  <h1>Budget Note <small style="font-size:11px;font-weight:400;opacity:.8">2.0</small></h1>
+  <h1>Budget Note <small style="font-size:11px;font-weight:400;opacity:.8">2.1</small></h1>
   <div class="monthbar">
     <button id="prevMonth" aria-label="前の月">‹</button>
     <strong id="monthLabel"></strong>
@@ -100,6 +100,11 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
         <label for="newCategory">分類名を追加</label>
         <div class="rowform"><input id="newCategory" placeholder="例：食費" required><button class="secondary">分類を追加</button></div>
       </form>
+      <div style="margin-top:17px;padding-top:14px;border-top:1px solid var(--line)">
+        <strong>登録済みの分類</strong>
+        <p class="muted" style="margin:5px 0 8px">表示中の月の分類を削除できます。支出履歴や固定支出のある分類は保護されます。</p>
+        <div id="categoryList"></div>
+      </div>
     </div>
     <div class="card">
       <strong>購入予定を追加</strong>
@@ -160,7 +165,7 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
       <label for="importFile">JSONから復元</label><input id="importFile" type="file" accept=".json,application/json">
     </div>
   </section>
-  <footer>Budget Note 2.0 ・ 端末内保存＋接続中はDriveへ自動バックアップ</footer>
+  <footer>Budget Note 2.1 ・ 端末内保存＋接続中はDriveへ自動バックアップ</footer>
 </main>
 <script src="./model.js" defer></script>
 <script src="./drive.js" defer></script>

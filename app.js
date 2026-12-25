@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const {uid,monthKey,today,shiftMonth,blank,normalize,hasData,dataFor,ensureMonth,categories,rateAt,setNextRate,fillRecurring,registerExpense,deleteExpense,envelope}=BN;
+const {uid,monthKey,today,shiftMonth,blank,normalize,hasData,dataFor,ensureMonth,categories,categoryUsage,deleteCategory,rateAt,setNextRate,fillRecurring,registerExpense,deleteExpense,envelope}=BN;
 const KEY='budgetNoteData',BASE='budgetNoteDriveBaseV2',CLIENT='budgetNoteGoogleClientId';
 const yen=n=>'¥'+Math.round(n||0).toLocaleString('ja-JP');
 const displayDate=t=>t?new Date(t).toLocaleString('ja-JP'):'なし';
@@ -184,6 +184,23 @@ function render(){
   foot.append(el('span','','使用 '+yen(s)),el('span','','予算 '+yen(b)));box.append(head,bar,foot);$('categoryProgress').append(box)
  }
  buildSelect($('expenseCategory'),cats);buildSelect($('planCategory'),cats);
+ // Category management is scoped to the displayed month; never delete actual expenses or recurring rules.
+ $('categoryList').replaceChildren();
+ if(!cats.length)$('categoryList').append(el('div','empty','分類はまだありません。'));
+ for(const cat of cats){
+  const key=selectedMonth,usage=categoryUsage(db,key,cat);
+  const protectedReason=usage.expenses?'支出履歴 '+usage.expenses+'件（削除不可）':usage.recurring?'固定支出あり（削除不可）':'';
+  const sub=(usage.plans?'購入予定 '+usage.plans+'件・予算 '+yen(usage.budget):'購入予定なし')+(protectedReason?' ／ '+protectedReason:'');
+  const remove=action('削除',()=>{
+   if(selectedMonth!==key)return;
+   const u=categoryUsage(db,key,cat);
+   if(u.expenses||u.recurring)return alert('支出履歴や固定支出があるため削除できません。');
+   const detail=u.plans?'購入予定 '+u.plans+'件（合計 '+yen(u.budget)+'）も削除されます。':'';
+   if(confirm(key.replace('-','年')+'月の分類「'+cat+'」を削除しますか？ '+detail+' 他の月や支出履歴には影響しません。'))mutate(()=>deleteCategory(db,key,cat))
+  },true);
+  if(usage.expenses||usage.recurring){remove.disabled=true;remove.title=protectedReason}
+  $('categoryList').append(item(cat,sub,null,[remove]))
+ }
  $('makeRecurring').disabled=locked||selectedMonth!==current;
  if(selectedMonth!==current)$('makeRecurring').checked=false;
  $('recurringHint').textContent=selectedMonth===current?'今月分を保存し、翌月以降は初回起動時に自動計上します。':'固定支出の新規登録は現在の月で行ってください。';
@@ -227,7 +244,7 @@ function move(n){selectedMonth=shiftMonth(selectedMonth,n);$('carryStatus').text
 $('prevMonth').onclick=()=>move(-1);$('nextMonth').onclick=()=>move(1);
 $('categoryForm').onsubmit=e=>{
  e.preventDefault();const v=$('newCategory').value.trim();if(!v)return;
- const d=dataFor(db,selectedMonth);if(d.categories.includes(v))return alert('同じ分類が既にあります。');
+ if(categories(db,selectedMonth).includes(v))return alert('同じ分類が既にあります。');
  if(mutate(()=>ensureMonth(db,selectedMonth).categories.push(v))){$('newCategory').value='';$('expenseCategory').value=v;$('planCategory').value=v}
 };
 $('planForm').onsubmit=e=>{

@@ -1,5 +1,5 @@
-// Budget Note 2.0: only cache the app shell, never Google or backup requests.
-const CACHE='budget-note-v2-20261224-2';
+// Budget Note 2.1: only cache the app shell, never Google or backup requests.
+const CACHE='budget-note-v2-20261226-3';
 const ROOT=new URL('./',self.location);
 const FILES=['./','./index.html','./model.js','./drive.js','./app.js','./manifest.webmanifest','./icon.svg','./icon192.png','./icon512.png'];
 const URLS=new Set(FILES.map(x=>new URL(x,ROOT).href));

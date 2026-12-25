@@ -34,6 +34,19 @@ function hasData(d){return !!(d.expenses.length||d.recurring.length||d.recurring
 function dataFor(d,k){return d.months[k]||{categories:[],plans:[]}}
 function ensureMonth(d,k){if(!d.months[k])d.months[k]={categories:[],plans:[]};return d.months[k]}
 function categories(d,k){const m=dataFor(d,k);return [...new Set([...m.categories,...m.plans.map(p=>p.category),...d.expenses.filter(e=>e.month===k).map(e=>e.category)])]}
+function categoryUsage(d,k,category){
+ const m=dataFor(d,k),plans=m.plans.filter(p=>p.category===category);
+ return {plans:plans.length,budget:plans.reduce((sum,p)=>sum+p.amount,0),expenses:d.expenses.filter(e=>e.month===k&&e.category===category).length,recurring:d.recurring.filter(r=>r.category===category&&r.startMonth<=k&&(!r.stopMonth||k<r.stopMonth)).length};
+}
+function deleteCategory(d,k,category){
+ const usage=categoryUsage(d,k,category);
+ if(usage.expenses||usage.recurring)throw Error('支出履歴や固定支出のある分類は、データを守るため削除できません。');
+ const m=d.months[k];
+ if(!m||(!m.categories.includes(category)&&!usage.plans))throw Error('この月に該当する分類がありません。');
+ m.categories=m.categories.filter(c=>c!==category);
+ m.plans=m.plans.filter(p=>p.category!==category);
+ return usage;
+}
 function rateAt(r,k){return r.rates.filter(x=>x.month<=k).sort((a,b)=>b.month.localeCompare(a.month))[0]?.amount}
 function setNextRate(r,k,a){r.rates=r.rates.filter(x=>x.month!==k);r.rates.push({month:k,amount:a})}
 function fillRecurring(d,now=new Date()){
@@ -61,5 +74,5 @@ function registerExpense(d,{month,date,amount:cost,category,memo,recurring}){
 }
 function deleteExpense(d,e){if(e.recurringId){const k=e.recurringId+'|'+e.month;if(!d.recurringSkips.includes(k))d.recurringSkips.push(k)}d.expenses=d.expenses.filter(x=>x.id!==e.id)}
 function envelope(d){d.revision=uid();d.updatedAt=new Date().toISOString();return d}
-global.BN={uid,monthKey,today,shiftMonth,validMonth,blank,normalize,hasData,dataFor,ensureMonth,categories,rateAt,setNextRate,fillRecurring,registerExpense,deleteExpense,envelope};
+global.BN={uid,monthKey,today,shiftMonth,validMonth,blank,normalize,hasData,dataFor,ensureMonth,categories,categoryUsage,deleteCategory,rateAt,setNextRate,fillRecurring,registerExpense,deleteExpense,envelope};
 })(globalThis);
