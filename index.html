@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#176b52">
 <meta name="description" content="自分専用の月別予算・出費管理アプリ">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="./icon192.png" type="image/png" sizes="192x192">
 <title>Budget Note</title>
 <style>
 :root{--green:#176b52;--pale:#e8f3ee;--bg:#f4f6f5;--ink:#18231f;--muted:#66736d;--line:#e1e8e4;--red:#c23b3b}
@@ -38,11 +38,14 @@ canvas{width:154px;height:154px;max-width:45vw}.legend{flex:1;min-width:130px}.l
 .empty{padding:18px;text-align:center;color:var(--muted);font-size:13px}
 footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
 @media(min-width:600px){main{padding-top:20px}.big{font-size:32px}}
+.checkline{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:14px;margin:14px 0 4px}.checkline input{width:20px;height:20px;min-width:20px;accent-color:var(--green)}
+.syncbar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:white;border:1px solid var(--line);border-radius:12px;margin-bottom:12px;font-size:12px;line-height:1.45}.syncbar button{flex-shrink:0}.syncbar [data-kind=ok]{color:var(--green)}.syncbar [data-kind=error]{color:var(--red)}
+.status{font-size:13px;line-height:1.6;overflow-wrap:anywhere;margin:10px 0}.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.btnrow button{flex:1;min-width:110px}.item>div:first-child{min-width:0;overflow-wrap:anywhere}.item>div:last-child{flex-wrap:wrap;justify-content:flex-end}.itemsub{line-height:1.5}.dangerText{color:var(--red)}.smallbtn:disabled,button:disabled{opacity:.55}.primary:disabled{background:#78988d} [hidden]{display:none!important}.badge{display:inline-block;padding:2px 6px;border-radius:6px;background:var(--pale);color:var(--green);font-size:11px;margin-left:6px}.notice{margin-bottom:12px}.notice a{color:inherit}.muted{line-height:1.5}
 </style>
 </head>
 <body>
 <header>
-  <h1>Budget Note</h1>
+  <h1>Budget Note <small style="font-size:11px;font-weight:400;opacity:.8">2.0</small></h1>
   <div class="monthbar">
     <button id="prevMonth" aria-label="前の月">‹</button>
     <strong id="monthLabel"></strong>
@@ -50,6 +53,8 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
   </div>
 </header>
 <main>
+  <div class="syncbar"><span id="syncSummary" role="status" style="flex:1">端末に保存</span><button type="button" class="smallbtn" id="openSync">バックアップ</button></div>
+  <div class="notice" id="localWarning" hidden></div>
   <nav class="tabs">
     <button class="active" data-tab="home">支出・集計</button>
     <button data-tab="budget">予算作成</button>
@@ -58,7 +63,7 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
 
   <section id="home" class="panel active">
     <div class="card">
-      <div class="eyebrow">今月の予算合計</div>
+      <div class="eyebrow">表示月の予算合計</div>
       <div class="summaryrow"><div class="big" id="totalBudget">¥0</div><div class="muted" id="remaining">残り ¥0</div></div>
       <div class="progress"><span id="totalProgress" style="width:0%"></span></div>
       <div class="summaryrow muted"><span id="spentLabel">使用済み ¥0</span><strong id="totalPercent">0%</strong></div>
@@ -79,7 +84,9 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
       <form id="expenseForm">
         <label for="expenseAmount">金額（円）</label><input id="expenseAmount" type="number" min="1" step="1" placeholder="例：1500" required>
         <label for="expenseCategory">項目</label><select id="expenseCategory" required></select>
-        <label for="expenseMemo">メモ（任意）</label><input id="expenseMemo" type="text" maxlength="60" placeholder="例：スーパーで食材">
+        <label for="expenseMemo">メモ（任意・固定支出の場合は必須）</label><input id="expenseMemo" type="text" maxlength="60" placeholder="例：新聞代">
+        <label class="checkline"><input id="makeRecurring" type="checkbox">毎月の固定支出に登録</label>
+        <div class="muted" id="recurringHint">今月の支出を保存し、翌月以降も自動計上します。</div>
         <button class="primary">＋ 保存する</button>
       </form>
     </div>
@@ -106,8 +113,13 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
       </form>
     </div>
     <div class="card">
-      <div class="summaryrow"><strong>今月の購入予定</strong><strong id="planTotal">¥0</strong></div>
+      <div class="summaryrow"><strong>表示月の購入予定</strong><strong id="planTotal">¥0</strong></div>
       <div id="planList"></div>
+    </div>
+    <div class="card">
+      <strong>毎月の固定支出</strong>
+      <p class="muted">今月の支出入力でチェックすると登録できます。今後の標準金額はここで変更し、その月だけの金額は「履歴」で編集してください。</p>
+      <div id="recurringList"></div>
     </div>
     <div class="card">
       <strong>翌月へ繰り越し</strong>
@@ -123,75 +135,35 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:14px}
       <div class="summaryrow"><strong>支出履歴</strong><strong id="historyTotal">¥0</strong></div>
       <div id="historyList"></div>
     </div>
-    <div class="card">
-      <strong>データのバックアップ</strong>
-      <p class="muted">スマホの機種変更やブラウザのデータ削除に備えて、定期的に保存してください。</p>
+    <div class="card" id="backupCard">
+      <strong>Googleドライブ自動バックアップ</strong>
+      <p class="muted">接続中は支出・予算・固定支出の変更をDriveの非公開アプリデータ領域へ自動保存します。</p>
+      <label for="googleClientId">Google OAuth クライアントID（初回設定）</label>
+      <input id="googleClientId" type="text" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="primary" id="connectDrive">Googleドライブに接続・再接続</button>
+      <div id="driveStatus" class="status" role="status"></div>
+      <div id="lastBackup" class="muted"></div>
+      <div class="btnrow">
+        <button class="secondary" id="backupNow" disabled>今すぐ保存</button>
+        <button class="secondary" id="restoreDrive" disabled>Driveから復元</button>
+      </div>
+      <div class="notice" id="cloudConflict" hidden>
+        <strong id="conflictTitle">バックアップの確認が必要です</strong>
+        <p id="conflictDetail"></p>
+        <div class="btnrow"><button type="button" class="secondary" id="useCloud">Driveのデータを復元</button><button type="button" class="secondary" id="useLocal">端末のデータを保存</button></div>
+      </div>
+      <p class="muted">接続が切れている間やオフライン時は端末内に保存します。再起動や認証期限切れ後は再接続が必要です。再接続すると未送信の変更を確認して保存します。</p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:15px 0">
+      <strong>手動バックアップ</strong>
+      <p class="muted">端末外にも予備のバックアップを残すことをおすすめします。</p>
       <button class="secondary" id="exportButton">バックアップを書き出す</button>
-      <label for="importFile">バックアップを復元</label><input id="importFile" type="file" accept="application/json">
+      <label for="importFile">JSONから復元</label><input id="importFile" type="file" accept=".json,application/json">
     </div>
   </section>
-  <footer>データはこの端末のブラウザ内に保存されます。</footer>
+  <footer>Budget Note 2.0 ・ 端末内保存＋接続中はDriveへ自動バックアップ</footer>
 </main>
-<script>
-const $=id=>document.getElementById(id);
-const yen=n=>'¥'+Math.round(n||0).toLocaleString('ja-JP');
-const monthKey=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-let selectedMonth=monthKey(new Date());
-let db=JSON.parse(localStorage.getItem('budgetNoteData')||'{"months":{},"expenses":[]}');
-function save(){localStorage.setItem('budgetNoteData',JSON.stringify(db));render()}
-function monthData(key=selectedMonth){if(!db.months[key])db.months[key]={categories:[],plans:[]};return db.months[key]}
-function budgetTotal(){return monthData().plans.reduce((s,p)=>s+Number(p.amount||0),0)}
-function spentByCategory(){let out={};db.expenses.filter(e=>e.month===selectedMonth).forEach(e=>out[e.category]=(out[e.category]||0)+Number(e.amount));return out}
-function categoryNames(){return monthData().categories}
-function setSelect(el,values){el.innerHTML='';values.forEach(v=>{let o=document.createElement('option');o.value=v;o.textContent=v;el.append(o)});if(!values.length){let o=document.createElement('option');o.value='';o.textContent='先に分類を追加してください';el.append(o)}}
-function money(v){return Number(v||0).toLocaleString('ja-JP')}
-function drawPie(canvas,used,budget){
- const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,cx=w/2,cy=h/2,r=112;
- ctx.clearRect(0,0,w,h);let ratio=budget>0?Math.min(used/budget,1):0;
- ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fillStyle='#e8eeeb';ctx.fill();
- if(ratio>0){ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*ratio);ctx.closePath();ctx.fillStyle='#238363';ctx.fill()}
- ctx.beginPath();ctx.arc(cx,cy,72,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
- ctx.textAlign='center';ctx.fillStyle='#18231f';ctx.font='bold 31px system-ui';ctx.fillText(Math.round(budget?used/budget*100:0)+'%',cx,cy+9);
- ctx.font='15px system-ui';ctx.fillStyle='#66736d';ctx.fillText('消化率',cx,cy+35);
-}
-function render(){
- $('monthLabel').textContent=selectedMonth.replace('-','年')+'月';
- const data=monthData(),budget=budgetTotal(),spent=db.expenses.filter(e=>e.month===selectedMonth).reduce((s,e)=>s+Number(e.amount),0),remain=budget-spent,pct=budget?spent/budget*100:0;
- $('totalBudget').textContent=yen(budget);$('remaining').textContent='残り '+yen(remain);$('spentLabel').textContent='使用済み '+yen(spent);$('totalPercent').textContent=Math.round(pct)+'%';
- $('totalProgress').style.width=Math.min(100,Math.max(0,pct))+'%';$('totalProgress').style.background=pct>100?'#c23b3b':'#176b52';
- drawPie($('overallChart'),spent,budget);
- $('overallLegend').innerHTML=`<div class="legendrow"><span>● 使用済み</span><b>${yen(spent)}</b></div><div class="legendrow"><span>● 未使用</span><b>${yen(Math.max(0,remain))}</b></div><div class="legendrow"><span>予算合計</span><b>${yen(budget)}</b></div>`;
- let by=spentByCategory();$('categoryProgress').innerHTML='';
- if(!data.categories.length)$('categoryProgress').innerHTML='<div class="empty">予算作成画面から分類を追加してください。</div>';
- data.categories.forEach(cat=>{
-  let b=data.plans.filter(p=>p.category===cat).reduce((s,p)=>s+Number(p.amount),0),s=by[cat]||0,p=b?s/b*100:0;
-  let div=document.createElement('div');div.className='category';
-  div.innerHTML=`<div class="cathead"><span class="catname"></span><span class="percent">${Math.round(p)}%</span></div><div class="progress"><span style="width:${Math.min(100,p)}%;background:${p>100?'#c23b3b':'#238363'}"></span></div><div class="summaryrow muted"><span class="spent"></span><span class="budget"></span></div>`;
-  div.querySelector('.catname').textContent=cat;div.querySelector('.spent').textContent='使用 '+yen(s);div.querySelector('.budget').textContent='予算 '+yen(b);$('categoryProgress').append(div);
- });
- setSelect($('expenseCategory'),data.categories);setSelect($('planCategory'),data.categories);
- $('planTotal').textContent=yen(budget);$('planList').innerHTML='';
- if(!data.plans.length)$('planList').innerHTML='<div class="empty">購入予定はまだありません。</div>';
- data.categories.forEach(cat=>{
-  let plans=data.plans.filter(p=>p.category===cat);if(!plans.length)return;
-  let group=document.createElement('div');group.innerHTML=`<div class="item"><span class="itemname"></span><b class="amount"></b></div>`;group.querySelector('.itemname').textContent=cat;group.querySelector('.amount').textContent=yen(plans.reduce((s,p)=>s+Number(p.amount),0));$('planList').append(group);
-  plans.forEach(p=>{let row=document.createElement('div');row.className='item';let left=document.createElement('div');left.innerHTML='<div class="itemname"></div><div class="itemsub"></div>';left.querySelector('.itemname').textContent=p.name;left.querySelector('.itemsub').textContent=cat;let right=document.createElement('div');right.style.display='flex';right.style.alignItems='center';right.style.gap='7px';let amt=document.createElement('b');amt.className='amount';amt.textContent=yen(p.amount);let edit=document.createElement('button');edit.className='smallbtn';edit.textContent='編集';edit.onclick=()=>{let n=prompt('購入するもの',p.name);if(n===null)return;let v=prompt('予定金額（円）',p.amount);if(v===null)return;if(!n.trim()||v===''||Number(v)<0||!Number.isFinite(Number(v)))return alert('商品名と金額を確認してください');p.name=n.trim();p.amount=Number(v);save()};let del=document.createElement('button');del.className='smallbtn danger';del.textContent='削除';del.onclick=()=>{if(confirm('この購入予定を削除しますか？')){data.plans=data.plans.filter(x=>x.id!==p.id);save()}};right.append(amt,edit,del);row.append(left,right);$('planList').append(row)});
- });
- let hist=db.expenses.filter(e=>e.month===selectedMonth).sort((a,b)=>b.created-a.created);$('historyTotal').textContent=yen(spent);$('historyList').innerHTML='';
- if(!hist.length)$('historyList').innerHTML='<div class="empty">この月の支出はまだありません。</div>';
- hist.forEach(e=>{let row=document.createElement('div');row.className='item';let left=document.createElement('div');left.innerHTML='<div class="itemname"></div><div class="itemsub"></div>';left.querySelector('.itemname').textContent=e.memo||e.category;left.querySelector('.itemsub').textContent=e.date+' ・ '+e.category;let right=document.createElement('div');right.style.display='flex';right.style.alignItems='center';right.style.gap='7px';let amt=document.createElement('b');amt.className='amount';amt.textContent=yen(e.amount);let edit=document.createElement('button');edit.className='smallbtn';edit.textContent='編集';edit.onclick=()=>{let v=prompt('金額を入力',e.amount);if(v===null)return;if(!Number(v)||Number(v)<1)return alert('1円以上の金額を入力してください');e.amount=Number(v);save()};let del=document.createElement('button');del.className='smallbtn danger';del.textContent='削除';del.onclick=()=>{if(confirm('この支出を削除しますか？')){db.expenses=db.expenses.filter(x=>x.id!==e.id);save()}};right.append(amt,edit,del);row.append(left,right);$('historyList').append(row)});
-}
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.panel').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab))});
-$('prevMonth').onclick=()=>{let [y,m]=selectedMonth.split('-').map(Number);selectedMonth=monthKey(new Date(y,m-2,1));render()};
-$('nextMonth').onclick=()=>{let [y,m]=selectedMonth.split('-').map(Number);selectedMonth=monthKey(new Date(y,m,1));render()};
-$('categoryForm').onsubmit=e=>{e.preventDefault();let v=$('newCategory').value.trim();if(!v)return;let d=monthData();if(d.categories.includes(v))return alert('同じ分類が既にあります');d.categories.push(v);$('newCategory').value='';save()};
-$('planForm').onsubmit=e=>{e.preventDefault();let d=monthData(),name=$('planName').value.trim(),amount=Number($('planAmount').value),category=$('planCategory').value;if(!name||amount<0||!category)return;d.plans.push({id:crypto.randomUUID(),name,amount,category});$('planName').value='';$('planAmount').value='';save()};
-$('expenseForm').onsubmit=e=>{e.preventDefault();let amount=Number($('expenseAmount').value),category=$('expenseCategory').value;if(!amount||amount<1||!category)return;db.expenses.push({id:crypto.randomUUID(),month:selectedMonth,date:new Date().toLocaleDateString('ja-JP'),created:Date.now(),amount,category,memo:$('expenseMemo').value.trim()});$('expenseAmount').value='';$('expenseMemo').value='';save();alert('支出を保存しました')};
-$('carryButton').onclick=()=>{let [y,m]=selectedMonth.split('-').map(Number),next=monthKey(new Date(y,m,1));if(db.months[next]&&(db.months[next].categories.length||db.months[next].plans.length))return alert(next+' の予算は既にあります。上書きはしません。');db.months[next]=JSON.parse(JSON.stringify(monthData()));$('carryStatus').textContent=next+' に予算をコピーしました。月表示を切り替えて確認できます。';save()};
-$('exportButton').onclick=()=>{let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='budget-note-backup.json';a.click();URL.revokeObjectURL(a.href)};
-$('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let v=JSON.parse(await f.text());if(!v.months||!Array.isArray(v.expenses))throw Error();if(confirm('現在のデータをバックアップ内容で置き換えますか？')){db=v;save();alert('復元しました')}}catch(err){alert('バックアップファイルを読み込めませんでした')}e.target.value=''};
-if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
-render();
-</script>
+<script src="./model.js" defer></script>
+<script src="./drive.js" defer></script>
+<script src="./app.js" defer></script>
 </body>
 </html>
